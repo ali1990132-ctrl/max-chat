@@ -1,0 +1,54 @@
+name: Build MAX Chat APK
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/**', 'branding/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_COMMIT: 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: test -n "$API_ID" -a -n "$API_HASH" || { echo "::error::Add API_ID and API_HASH in Settings > Secrets and variables > Actions"; exit 1; }
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Get Telegram source
+        run: |
+          git init tg && cd tg
+          git remote add origin https://github.com/DrKLO/Telegram.git
+          git fetch --depth 1 origin "$UPSTREAM_COMMIT"
+          git checkout FETCH_HEAD
+          git submodule update --init --recursive --depth 1
+      - name: Rebrand
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: python3 scripts/rebrand.py tg
+      - name: Build
+        working-directory: tg
+        run: bash ./gradlew :TMessagesProj_App:assembleAfatRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MAX-Chat-apk
+          path: tg/TMessagesProj_App/build/outputs/apk/afat/release/*.apk
+          if-no-files-found: error
