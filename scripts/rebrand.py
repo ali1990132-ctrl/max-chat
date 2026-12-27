@@ -105,7 +105,9 @@ def java_color(m):
 def xml_color(m):
     value = m.group(1)
     full = value if len(value) == 8 else "ff" + value
-    return "#%08x" % recolor(int(full, 16))
+    old = int(full, 16)
+    new = recolor(old)
+    return m.group(0) if new == old else "#%08x" % new
 
 def theme_color(m):
     value = recolor(int(m.group(2)) & 0xffffffff)
@@ -118,5 +120,5 @@ for f in (main / "assets").glob("*.attheme"):
     text = f.read_bytes().decode("latin-1")
     f.write_bytes(re.sub(r"(?m)^([A-Za-z0-9_]+=)(-?\d+)", theme_color, text).encode("latin-1"))
 for f in [*res.glob("drawable*/*.xml"), *res.glob("values*/colors.xml"), *res.glob("values*/styles.xml")]:
-    edit(f, r"#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b", xml_color, required=False)
+    edit(f, r"(?<!&)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b", xml_color, required=False)
 print("rebrand done")
