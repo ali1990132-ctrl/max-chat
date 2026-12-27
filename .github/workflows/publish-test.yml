@@ -1,0 +1,23 @@
+name: Publish test APK
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-test.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attach the APK of the tested build to a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download 52017368755 --name MAX-Chat-apk --dir apk
+          mv apk/app.apk MAX-Chat-test.apk
+          gh release create test-1 MAX-Chat-test.apk --prerelease --target "$GITHUB_SHA" \
+            --title "MAX Chat - test build" --notes "Test build, not for distribution."
