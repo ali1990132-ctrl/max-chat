@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turn a checkout of DrKLO/Telegram into MAX Chat. Usage: rebrand.py <source-dir>"""
-import json, os, re, shutil, sys
+import colorsys, json, os, re, shutil, sys
 from pathlib import Path
 
 NAME, PACKAGE = "MAX Chat", "com.maxchat.app"
@@ -74,4 +74,49 @@ for m in manifests:
 (res / "mipmap-anydpi-v26/maxchat_launcher.xml").write_text(adaptive)
 for styles in res.glob("values*/styles.xml"):
     edit(styles, r"@drawable/tg_splash_320", "@drawable/maxchat_splash", required=False)
+# The app name always comes from the APK, never from the downloaded language pack
+edit(main / "java/org/telegram/messenger/LocaleController.java",
+     r"if \(BuildVars\.USE_CLOUD_STRINGS\) \{(\s*value = localizationExternal\.getByResNameOrResId)",
+     r"if (BuildVars.USE_CLOUD_STRINGS && stringRes != R.string.AppName && stringRes != R.string.AppNameBeta) {\1")
+
+# Colors: blue becomes green, dark blue-grey backgrounds become near black
+def recolor(argb):
+    a, r, g, b = (argb >> 24) & 255, (argb >> 16) & 255, (argb >> 8) & 255, argb & 255
+    if {r, g, b} <= {0, 255}:  # pure values are usually bit masks
+        return argb
+    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+    hue = h * 360
+    if not 185 <= hue <= 250 or s < 0.08:
+        return argb
+    if v < 0.45:
+        s *= 0.15
+        v *= 0.85
+    elif s < 0.20:
+        hue = 120
+    else:
+        hue = 118 + (hue - 210) * 0.2
+        v *= 0.86 if s > 0.45 else 0.96
+    r, g, b = (round(c * 255) for c in colorsys.hsv_to_rgb(hue / 360, s, v))
+    return (a << 24) | (r << 16) | (g << 8) | b
+
+def java_color(m):
+    return "0x%08x" % recolor(int(m.group(1), 16))
+
+def xml_color(m):
+    value = m.group(1)
+    full = value if len(value) == 8 else "ff" + value
+    return "#%08x" % recolor(int(full, 16))
+
+def theme_color(m):
+    value = recolor(int(m.group(2)) & 0xffffffff)
+    return m.group(1) + str(value - (1 << 32) if value >= 1 << 31 else value)
+
+java = main / "java/org/telegram/ui"
+for f in java.rglob("*.java"):
+    edit(f, r"\b0[xX]([0-9a-fA-F]{8})\b", java_color, required=False)
+for f in (main / "assets").glob("*.attheme"):
+    text = f.read_bytes().decode("latin-1")
+    f.write_bytes(re.sub(r"(?m)^([A-Za-z0-9_]+=)(-?\d+)", theme_color, text).encode("latin-1"))
+for f in [*res.glob("drawable*/*.xml"), *res.glob("values*/colors.xml"), *res.glob("values*/styles.xml")]:
+    edit(f, r"#([0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b", xml_color, required=False)
 print("rebrand done")
