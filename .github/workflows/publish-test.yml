@@ -17,7 +17,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh run download 52017368755 --name MAX-Chat-apk --dir apk
+          gh run download 52042371080 --name MAX-Chat-apk --dir apk
           mv apk/app.apk MAX-Chat-test.apk
-          gh release create test-1 MAX-Chat-test.apk --prerelease --target "$GITHUB_SHA" \
-            --title "MAX Chat - test build" --notes "Test build, not for distribution."
+          gh release create test-2 MAX-Chat-test.apk --prerelease --target "$GITHUB_SHA" \
+            --title "MAX Chat - test build 2 (green)" --notes "Test build, not for distribution."
